@@ -90,6 +90,27 @@ namespace
 			++s_early_dropped;
 	}
 
+	// Services this program needs after start-up that the host title's own access list does not
+	// include. The probe has already shown that each one exists (SM answered NotAllowed at once
+	// instead of deferring), so HEN's SM proxy cannot be left waiting for it: HEN is asked, which
+	// is libounce's default lookup path and the one Dolphin and hbmenu use for every service.
+	//  - clkrst: CPU, GPU and memory clocks.
+	//  - aud:u: the native Switch 2 audio root. libounce opens the AudioOut and AudioRenderer
+	//    managers through it (switch2/services/audu.c), so audoutInitialize() and
+	//    audrenInitialize() both depend on it. Refused here, they fail with 2021-0008 (0x1015)
+	//    and the program has no sound.
+	constexpr const char* HEN_SERVICES[] = {"clkrst", "aud:u"};
+
+	bool IsHenService(const char* text)
+	{
+		for (const char* allowed : HEN_SERVICES)
+		{
+			if (std::strcmp(text, allowed) == 0)
+				return true;
+		}
+		return false;
+	}
+
 	bool IsKnownMissing(SmServiceName name)
 	{
 		for (int i = 0; i < s_missing_count; ++i)
@@ -223,7 +244,7 @@ namespace
 				*out_rc = SM_RESULT_NOT_ALLOWED;
 				return true;
 			case ProbeOutcome::Refused:
-				if (!after_startup || s_allow_unverified || std::strcmp(text, "clkrst") == 0)
+				if (!after_startup || s_allow_unverified || IsHenService(text))
 				{
 					Log("sm: %s: not allowed for this process; asking HEN (%s)", text,
 						!after_startup ? "start-up service" : (s_allow_unverified ? "sm-allow-unverified" : "whitelisted"));
